@@ -1,0 +1,554 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>COSECHADORES — Dashboard Agrícola</title>
+
+  <!-- Tailwind CDN (rápido para prototipo) -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Icons -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/boxicons@2.1.4/css/boxicons.min.css" />
+
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+
+  <!-- jsPDF for PDF export -->
+  <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+
+  <style>
+    :root{
+      --green-600:#16a34a;
+      --green-700:#15803d;
+      --card:#ffffff;
+      --muted:#6b7280;
+    }
+    [data-theme="dark"]{
+      --card:#0b1220;
+      --muted:#9ca3af;
+      background: linear-gradient(180deg,#071018 0%, #0b1220 100%);
+      color: #e6eef4;
+    }
+    .glass { background: rgba(255,255,255,0.7); backdrop-filter: blur(6px); }
+    [data-theme="dark"] .glass { background: rgba(10,15,20,0.5); }
+    .shadow-soft{ box-shadow: 0 8px 30px rgba(2,6,23,0.08); }
+    .truncate-2 { display: -webkit-box; -webkit-line-clamp:2; -webkit-box-orient: vertical; overflow: hidden; }
+  </style>
+</head>
+<body class="antialiased" data-theme="light">
+
+  <div class="min-h-screen p-6 bg-green-50" id="appRoot">
+    <div class="max-w-6xl mx-auto">
+
+      <!-- Top bar -->
+      <div class="flex items-center justify-between mb-6">
+        <div class="flex items-center gap-4">
+          <div class="p-3 rounded-lg bg-gradient-to-br from-green-600 to-green-500 text-white shadow-soft">
+            <i class='bx bxs-seedling text-2xl'></i>
+          </div>
+          <div>
+            <h1 class="text-2xl font-extrabold">COSECHADORES</h1>
+            <div class="text-sm text-gray-600">Dashboard agrícola • Gestión de lotes, costos e informes</div>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-3">
+          <div class="text-sm text-gray-600 mr-2">Tema</div>
+          <button id="themeToggle" class="px-3 py-2 rounded-lg bg-white glass border">
+            <i id="themeIcon" class="bx bx-moon"></i>
+          </button>
+          <div class="ml-2">
+            <button id="exportPdfBtn" class="px-3 py-2 rounded-lg bg-green-600 text-white hover:bg-green-700">Exportar PDF</button>
+          </div>
+        </div>
+      </div>
+
+      <main class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+
+        <!-- Left column: Controls & Calculadoras -->
+        <section class="lg:col-span-1 space-y-4">
+          <!-- Quick stats card -->
+          <div class="p-4 rounded-2xl glass shadow-soft">
+            <div class="flex items-center justify-between">
+              <div>
+                <div class="text-sm text-gray-600">Total lotes</div>
+                <div id="totLotes" class="text-2xl font-bold">0</div>
+              </div>
+              <div>
+                <div class="text-sm text-gray-600">Producción (ton)</div>
+                <div id="totProd" class="text-2xl font-bold">0.00</div>
+              </div>
+            </div>
+            <div class="mt-3 text-xs text-gray-500">Datos guardados localmente en tu navegador. Exporta para copia de seguridad.</div>
+          </div>
+
+          <!-- Calculadora de rendimiento -->
+          <div class="p-4 rounded-2xl glass shadow-soft">
+            <h3 class="font-semibold mb-2">Calculadora de rendimiento</h3>
+            <label class="text-sm text-gray-700">Área (ha)</label>
+            <input id="calc_area" type="number" step="0.01" class="w-full p-2 border rounded mt-1" placeholder="Ej. 1.5">
+            <label class="text-sm text-gray-700 mt-2">Rendimiento (ton/ha)</label>
+            <input id="calc_rend" type="number" step="0.01" class="w-full p-2 border rounded mt-1" placeholder="Ej. 3.2">
+            <button id="calcRendBtn" class="mt-3 w-full px-3 py-2 rounded bg-green-600 text-white">Calcular producción</button>
+            <div id="calcRendRes" class="mt-2 text-sm text-gray-600"></div>
+          </div>
+
+          <!-- Calculadora de costos -->
+          <div class="p-4 rounded-2xl glass shadow-soft">
+            <h3 class="font-semibold mb-2">Calculadora de costos</h3>
+            <label class="text-sm text-gray-700">Costo por ha (MXN)</label>
+            <input id="cost_ha" type="number" step="0.1" class="w-full p-2 border rounded mt-1" placeholder="Ej. 4500">
+            <label class="text-sm text-gray-700 mt-2">Área (ha)</label>
+            <input id="cost_area" type="number" step="0.01" class="w-full p-2 border rounded mt-1" placeholder="Ej. 3">
+            <button id="calcCostBtn" class="mt-3 w-full px-3 py-2 rounded bg-emerald-600 text-white">Calcular costo</button>
+            <div id="calcCostRes" class="mt-2 text-sm text-gray-600"></div>
+          </div>
+
+          <!-- Import / Export -->
+          <div class="p-4 rounded-2xl glass shadow-soft">
+            <h3 class="font-semibold mb-2">Exportar / Importar</h3>
+            <div class="flex gap-2">
+              <button id="exportCsv" class="flex-1 px-3 py-2 rounded bg-yellow-500 text-white">CSV</button>
+              <button id="exportJson" class="flex-1 px-3 py-2 rounded bg-gray-700 text-white">JSON</button>
+            </div>
+            <div class="mt-2 flex gap-2">
+              <label class="flex-1 px-3 py-2 rounded bg-gray-200 text-center cursor-pointer">Importar JSON
+                <input id="importFile" type="file" accept="application/json" class="hidden" />
+              </label>
+              <button id="clearAll" class="px-3 py-2 rounded bg-red-500 text-white">Borrar todo</button>
+            </div>
+            <div class="mt-2 text-xs text-gray-500">Recomendación: exporta JSON antes de borrar.</div>
+          </div>
+        </section>
+
+        <!-- Center: Lotes list + form -->
+        <section class="lg:col-span-2 space-y-4">
+
+          <!-- Form agregar lote -->
+          <div class="p-4 rounded-2xl glass shadow-soft">
+            <div class="flex items-center justify-between mb-2">
+              <h3 class="font-semibold">Agregar / Editar lote</h3>
+              <div class="text-sm text-gray-500">Nombre + área + rend. + notas</div>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+              <input id="loteName" placeholder="Nombre del lote" class="p-2 border rounded" />
+              <input id="loteArea" type="number" step="0.01" placeholder="Área (ha)" class="p-2 border rounded" />
+              <input id="loteRend" type="number" step="0.01" placeholder="Rend. (ton/ha)" class="p-2 border rounded" />
+            </div>
+            <textarea id="loteNotes" placeholder="Notas (plagas, fecha siembra, observaciones...)" class="w-full p-2 border rounded mt-3"></textarea>
+            <div class="flex gap-2 mt-3">
+              <button id="addLoteBtn" class="px-4 py-2 rounded bg-green-600 text-white">Agregar lote</button>
+              <button id="updateLoteBtn" class="px-4 py-2 rounded bg-blue-600 text-white hidden">Actualizar lote</button>
+              <button id="cancelEditBtn" class="px-4 py-2 rounded bg-gray-300 hidden">Cancelar</button>
+            </div>
+          </div>
+
+          <!-- Search + filters -->
+          <div class="p-4 rounded-2xl glass shadow-soft flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+            <div class="flex-1">
+              <input id="searchInput" placeholder="Buscar lote (nombre / notas)" class="w-full p-2 border rounded" />
+            </div>
+            <div class="flex gap-2">
+              <select id="filterSelect" class="p-2 border rounded">
+                <option value="all">Todos</option>
+                <option value="low">Rend. < 2 ton/ha</option>
+                <option value="mid">Rend. 2 - 4 ton/ha</option>
+                <option value="high">Rend. > 4 ton/ha</option>
+              </select>
+              <button id="sortBtn" class="px-3 py-2 rounded bg-indigo-600 text-white"><i class='bx bx-sort'></i> Ordenar</button>
+            </div>
+          </div>
+
+          <!-- Tabla lotes -->
+          <div class="p-4 rounded-2xl glass shadow-soft overflow-x-auto">
+            <table class="min-w-full text-sm">
+              <thead class="text-left text-gray-600">
+                <tr>
+                  <th class="py-2">Lote</th>
+                  <th>Área (ha)</th>
+                  <th>Rend. (ton/ha)</th>
+                  <th>Prod. (ton)</th>
+                  <th>Notas</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody id="lotesTableBody"></tbody>
+            </table>
+          </div>
+
+          <!-- Charts -->
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div class="p-4 rounded-2xl glass shadow-soft">
+              <h4 class="font-semibold mb-2">Producción por lote</h4>
+              <canvas id="chartProd" height="160"></canvas>
+            </div>
+            <div class="p-4 rounded-2xl glass shadow-soft">
+              <h4 class="font-semibold mb-2">Distribución de rendimiento</h4>
+              <canvas id="chartRend" height="160"></canvas>
+            </div>
+          </div>
+
+        </section>
+      </main>
+
+      <footer class="mt-6 text-center text-xs text-gray-500">
+        COSECHADORES • Guardado local • Diseñado para pequeños productores
+      </footer>
+    </div>
+  </div>
+
+<script>
+(() => {
+  // --- Estado y almacenamiento ---
+  const STORAGE_KEY = 'cosechadores_v2';
+  let state = { lotes: [] , editedIndex: -1 };
+  function loadState(){ try { state = JSON.parse(localStorage.getItem(STORAGE_KEY)) || state; } catch(e){ state = state; } }
+  function saveState(){ localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); updateUI(); }
+
+  // --- Elementos ---
+  const totLotesEl = document.getElementById('totLotes');
+  const totProdEl = document.getElementById('totProd');
+  const lotesTableBody = document.getElementById('lotesTableBody');
+  const addLoteBtn = document.getElementById('addLoteBtn');
+  const updateLoteBtn = document.getElementById('updateLoteBtn');
+  const cancelEditBtn = document.getElementById('cancelEditBtn');
+  const searchInput = document.getElementById('searchInput');
+  const filterSelect = document.getElementById('filterSelect');
+  const sortBtn = document.getElementById('sortBtn');
+  const importFile = document.getElementById('importFile');
+  const exportJsonBtn = document.getElementById('exportJson');
+  const exportCsvBtn = document.getElementById('exportCsv');
+  const clearAllBtn = document.getElementById('clearAll');
+  const calcRendBtn = document.getElementById('calcRendBtn');
+  const calcRendRes = document.getElementById('calcRendRes');
+  const calcArea = document.getElementById('calc_area');
+  const calcRendInput = document.getElementById('calc_rend');
+  const calcCostBtn = document.getElementById('calcCostBtn');
+  const calcCostRes = document.getElementById('calcCostRes');
+  const costHa = document.getElementById('cost_ha');
+  const costArea = document.getElementById('cost_area');
+  const exportPdfBtn = document.getElementById('exportPdfBtn');
+
+  // Charts
+  let chartProd, chartRend;
+  function initCharts(){
+    const ctx1 = document.getElementById('chartProd');
+    const ctx2 = document.getElementById('chartRend');
+    chartProd = new Chart(ctx1, {
+      type:'bar',
+      data:{ labels:[], datasets:[{label:'Producción (ton)', data:[], backgroundColor:'rgba(34,197,94,0.8)'}] },
+      options:{ responsive:true, plugins:{legend:{display:false}}, scales:{y:{beginAtZero:true}} }
+    });
+    chartRend = new Chart(ctx2, {
+      type:'pie',
+      data:{ labels:[], datasets:[{label:'Rendimiento', data:[]}] },
+      options:{ responsive:true }
+    });
+  }
+
+  // Helpers
+  function formatMoney(n){ return Number(n).toLocaleString('es-MX', {style:'currency', currency:'MXN'}); }
+  function round2(n){ return Math.round((n+Number.EPSILON)*100)/100; }
+
+  // UI update
+  function updateUI(){
+    // Totals
+    const totLotes = state.lotes.length;
+    const totProd = state.lotes.reduce((s,l)=> s + (Number(l.area)||0) * (Number(l.rend)||0), 0);
+    totLotesEl.textContent = totLotes;
+    totProdEl.textContent = round2(totProd);
+
+    // Table with filters/search
+    const q = (searchInput.value||'').toLowerCase().trim();
+    const filter = filterSelect.value;
+    let list = state.lotes.map((l,i)=> ({...l, i}));
+    if(q) list = list.filter(l => (l.nombre||'').toLowerCase().includes(q) || (l.notas||'').toLowerCase().includes(q));
+    if(filter !== 'all'){
+      list = list.filter(l=>{
+        const r = Number(l.rend)||0;
+        if(filter==='low') return r < 2;
+        if(filter==='mid') return r >=2 && r <=4;
+        if(filter==='high') return r > 4;
+        return true;
+      });
+    }
+
+    // Render rows
+    lotesTableBody.innerHTML = '';
+    if(list.length===0){
+      const tr = document.createElement('tr');
+      tr.innerHTML = '<td colspan="6" class="py-4 text-gray-500">No hay lotes</td>';
+      lotesTableBody.appendChild(tr);
+    } else {
+      list.forEach(l=>{
+        const prod = round2((Number(l.area)||0)*(Number(l.rend)||0));
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td class="py-2 font-medium">${escapeHtml(l.nombre||'')}</td>
+          <td>${Number(l.area||0).toFixed(2)}</td>
+          <td>${Number(l.rend||0).toFixed(2)}</td>
+          <td>${prod.toFixed(2)}</td>
+          <td class="truncate-2 max-w-xs">${escapeHtml(l.notas||'')}</td>
+          <td>
+            <div class="flex gap-2">
+              <button data-index="${l.i}" class="editBtn px-2 py-1 rounded bg-blue-600 text-white text-xs">Editar</button>
+              <button data-index="${l.i}" class="deleteBtn px-2 py-1 rounded bg-red-500 text-white text-xs">Eliminar</button>
+            </div>
+          </td>
+        `;
+        lotesTableBody.appendChild(tr);
+      });
+    }
+
+    // Update charts
+    const labels = state.lotes.map(l=>l.nombre||'Lote');
+    const dataProd = state.lotes.map(l => round2((Number(l.area)||0)*(Number(l.rend)||0)));
+    chartProd.data.labels = labels;
+    chartProd.data.datasets[0].data = dataProd;
+    chartProd.update();
+
+    const labelsR = state.lotes.map(l=>l.nombre||'Lote');
+    const dataR = state.lotes.map(l => Number(l.rend)||0);
+    chartRend.data.labels = labelsR;
+    chartRend.data.datasets[0].data = dataR;
+    chartRend.update();
+
+    // Attach events for new buttons
+    document.querySelectorAll('.deleteBtn').forEach(btn => btn.onclick = (e)=> {
+      const i = Number(e.currentTarget.dataset.index);
+      if(confirm('Eliminar lote "' + (state.lotes[i].nombre||'') + '" ?')) {
+        state.lotes.splice(i,1);
+        saveState();
+      }
+    });
+    document.querySelectorAll('.editBtn').forEach(btn => btn.onclick = (e)=> {
+      const i = Number(e.currentTarget.dataset.index);
+      startEdit(i);
+    });
+  }
+
+  // Escape html for safe display
+  function escapeHtml(s){ return String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;'); }
+
+  // Add lote
+  addLoteBtn.onclick = () => {
+    const nombre = document.getElementById('loteName').value.trim() || `Lote ${state.lotes.length+1}`;
+    const area = parseFloat(document.getElementById('loteArea').value) || 0;
+    const rend = parseFloat(document.getElementById('loteRend').value) || 0;
+    const notas = document.getElementById('loteNotes').value.trim();
+
+    state.lotes.push({ nombre, area, rend, notas, creado: new Date().toISOString() });
+    clearForm();
+    saveState();
+  };
+
+  function startEdit(i){
+    const l = state.lotes[i];
+    document.getElementById('loteName').value = l.nombre;
+    document.getElementById('loteArea').value = l.area;
+    document.getElementById('loteRend').value = l.rend;
+    document.getElementById('loteNotes').value = l.notas || '';
+    state.editedIndex = i;
+    addLoteBtn.classList.add('hidden');
+    updateLoteBtn.classList.remove('hidden');
+    cancelEditBtn.classList.remove('hidden');
+  }
+
+  updateLoteBtn.onclick = () => {
+    const i = state.editedIndex;
+    if(i < 0) return;
+    state.lotes[i].nombre = document.getElementById('loteName').value.trim() || state.lotes[i].nombre;
+    state.lotes[i].area = parseFloat(document.getElementById('loteArea').value) || 0;
+    state.lotes[i].rend = parseFloat(document.getElementById('loteRend').value) || 0;
+    state.lotes[i].notas = document.getElementById('loteNotes').value.trim();
+    state.editedIndex = -1;
+    addLoteBtn.classList.remove('hidden');
+    updateLoteBtn.classList.add('hidden');
+    cancelEditBtn.classList.add('hidden');
+    clearForm();
+    saveState();
+  };
+
+  cancelEditBtn.onclick = () => {
+    state.editedIndex = -1;
+    addLoteBtn.classList.remove('hidden');
+    updateLoteBtn.classList.add('hidden');
+    cancelEditBtn.classList.add('hidden');
+    clearForm();
+  };
+
+  function clearForm(){
+    document.getElementById('loteName').value='';
+    document.getElementById('loteArea').value='';
+    document.getElementById('loteRend').value='';
+    document.getElementById('loteNotes').value='';
+  }
+
+  // Search / filter / sort
+  searchInput.oninput = () => updateUI();
+  filterSelect.onchange = () => updateUI();
+  sortBtn.onclick = () => {
+    // sort by production desc
+    state.lotes.sort((a,b) => (b.area*b.rend) - (a.area*a.rend));
+    saveState();
+  };
+
+  // Import / Export
+  exportJsonBtn.onclick = () => {
+    const blob = new Blob([JSON.stringify(state.lotes, null, 2)], {type:'application/json'});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a'); a.href = url; a.download = 'cosechadores_lotes.json'; a.click(); URL.revokeObjectURL(url);
+  };
+
+  exportCsvBtn.onclick = () => {
+    const rows = [['Lote','Area_ha','Rend_ton_per_ha','Produccion_ton','Notas']];
+    state.lotes.forEach(l => rows.push([l.nombre, l.area, l.rend, round2(l.area*l.rend), `"${(l.notas||'').replaceAll('"','""')}"`]));
+    const csv = rows.map(r => r.join(',')).join('\\n');
+    const blob = new Blob([csv], {type:'text/csv'});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a'); a.href = url; a.download = 'cosechadores_lotes.csv'; a.click(); URL.revokeObjectURL(url);
+  };
+
+  importFile.onchange = async (e) => {
+    const f = e.target.files[0];
+    if(!f) return;
+    try {
+      const text = await f.text();
+      const arr = JSON.parse(text);
+      if(Array.isArray(arr)){
+        // simple validation: fix fields
+        state.lotes = arr.map(x => ({
+          nombre: x.nombre || x.name || 'Lote',
+          area: Number(x.area) || Number(x.area_ha) || 0,
+          rend: Number(x.rend) || Number(x.rendimiento) || 0,
+          notas: x.notas || x.notes || ''
+        }));
+        saveState();
+        alert('Importado correctamente');
+      } else alert('JSON no contiene un arreglo válido');
+    } catch(err){ alert('Error leyendo archivo: ' + err.message); }
+    e.target.value = '';
+  };
+
+  // Clear all
+  clearAllBtn.onclick = () => {
+    if(confirm('Eliminar TODOS los lotes y datos? (Se recomienda exportar primero)')){
+      state.lotes = [];
+      saveState();
+    }
+  };
+
+  // Simple calculators
+  calcRendBtn.onclick = () => {
+    const a = parseFloat(calcArea.value) || 0;
+    const r = parseFloat(calcRendInput.value) || 0;
+    const prod = round2(a * r);
+    calcRendRes.textContent = `Producción estimada: ${prod.toFixed(2)} toneladas`;
+  };
+
+  calcCostBtn.onclick = () => {
+    const c = parseFloat(costHa.value) || 0;
+    const a = parseFloat(costArea.value) || 0;
+    const total = c * a;
+    calcCostRes.textContent = `Costo total estimado: ${formatMoney(total)}`;
+  };
+
+  // Export PDF (simple report)
+  exportPdfBtn.onclick = async () => {
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF({unit:'pt', format:'a4'});
+    doc.setFontSize(18);
+    doc.text('COSECHADORES - Reporte de lotes', 40, 50);
+    doc.setFontSize(11);
+    const now = new Date().toLocaleString();
+    doc.text('Generado: ' + now, 40, 70);
+
+    // build table rows (max 25 per page)
+    const rows = state.lotes.map(l => [l.nombre, (l.area||0).toFixed(2), (l.rend||0).toFixed(2), round2((l.area||0)*(l.rend||0)).toFixed(2)]);
+    const head = [['Lote','Area(ha)','Rend(t/ha)','Prod(ton)']];
+
+    let y = 100;
+    doc.setFontSize(10);
+    if(rows.length === 0) doc.text('No hay lotes registrados.', 40, y);
+    else {
+      // simple table
+      const colWidths = [180,80,80,80];
+      // header
+      doc.setFillColor(20,120,60);
+      doc.setTextColor(255,255,255);
+      let x = 40;
+      head[0].forEach((h,i) => { doc.rect(x, y-14, colWidths[i], 18, 'F'); doc.text(String(h), x+6, y); x += colWidths[i]; });
+      y += 24;
+      doc.setTextColor(0,0,0);
+      rows.forEach((r, idx) => {
+        x = 40;
+        r.forEach((cell,i) => { doc.text(String(cell), x+6, y); x += colWidths[i]; });
+        y += 18;
+        if(y > 760){ doc.addPage(); y = 60; }
+      });
+    }
+
+    doc.save('cosechadores_reporte.pdf');
+  };
+
+  // Theme toggle (dark/light)
+  const themeToggle = document.getElementById('themeToggle');
+  const themeIcon = document.getElementById('themeIcon');
+  function setTheme(t){
+    document.body.setAttribute('data-theme', t);
+    if(t === 'dark'){ themeIcon.className = 'bx bx-sun'; } else themeIcon.className = 'bx bx-moon';
+    localStorage.setItem('cosechadores_theme', t);
+  }
+  themeToggle.onclick = () => setTheme(document.body.getAttribute('data-theme') === 'light' ? 'dark' : 'light');
+
+  // Save automatically every N seconds
+  setInterval(() => saveState(), 15000);
+
+  // Utility: escape CSV field
+  function csvEscape(s){ if(s==null) return ''; const t = String(s); if(t.includes(',') || t.includes('"') || t.includes('\\n')) return '"' + t.replaceAll('"','""') + '"'; return t; }
+
+  // Initialize charts and state
+  loadState();
+  initCharts();
+  updateUI();
+
+  // Table edit delegation (handled in updateUI)
+  // Keyboard shortcuts (optional)
+  document.addEventListener('keydown', (e) => {
+    if((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's'){
+      e.preventDefault();
+      exportJsonBtn.click();
+    }
+    if((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f'){
+      e.preventDefault();
+      searchInput.focus();
+    }
+  });
+
+  // Helper: initialize theme from localStorage
+  const savedTheme = localStorage.getItem('cosechadores_theme') || 'light';
+  setTheme(savedTheme);
+
+  // Small UX: show current date/time in header
+  setInterval(() => {
+    // you could display time in header if desired (omitted to keep UI clean)
+  }, 1000);
+
+  // Simple demo data if empty (comment out if you don't want it)
+  if(state.lotes.length === 0){
+    // optional sample data - comment next lines if you don't want sample
+    // state.lotes.push({nombre:'Lote 1', area:2, rend:3.2, notas:'Siembra: 2025-05-12'});
+    // state.lotes.push({nombre:'Lote 2', area:1.5, rend:2.8, notas:'Tratamiento contra plagas'});
+    // saveState();
+  }
+
+  // small helper: escapeHtml declared above
+
+  // expose for console debugging (optional)
+  window.Cosechadores = { state, saveState, loadState };
+
+})();
+</script>
+</body>
+</html>
